@@ -13,6 +13,10 @@ export default () => ({
         url: process.env.REDIS_URL,
     },
 
+    cloudinary: {
+        url: process.env.CLOUDINARY_URL,
+    },
+
     otp: {
         secret: process.env.OTP_SECRET,
     },

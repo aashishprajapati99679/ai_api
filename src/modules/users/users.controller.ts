@@ -1,4 +1,34 @@
-import { Controller } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Post,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { UserRegistationDto, VerifyOtpDto } from './userdto/user.registation.dto.js';
+import { UsersService } from './users.service.js';
 
-@Controller('users')
-export class UsersController {}
+const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+
+@Controller('auth')
+export class UsersController {
+  constructor(private readonly userService: UsersService) {}
+
+  // multipart/form-data: the UserRegistationDto fields plus resume (PDF)
+  @Post('register')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('resume', { limits: { fileSize: MAX_RESUME_BYTES, files: 1 } }))
+  register(
+    @Body() dto: UserRegistationDto,
+    @UploadedFile() resume?: Express.Multer.File,
+  ) {
+    return this.userService.registerUser(dto, resume);
+  }
+
+  @Post('register/verify')
+  verify(@Body() dto: VerifyOtpDto) {
+    return this.userService.verifyRegistration(dto);
+  }
+}

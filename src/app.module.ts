@@ -8,7 +8,7 @@ import { pgConfig } from './config/postgress_db.js';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { UsersModule } from './modules/users/users.module.js';
-import { MailModule } from './modules/mail/mail.module.js';
+import { RedisModule } from './redis/redis.module.js';
 
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -26,9 +26,9 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
       serviceId: 'ai_api',
     }),
+    RedisModule,
     AuthModule,
     UsersModule,
-    MailModule,
   ],
   controllers: [AppController], 
   providers: [AppService],
