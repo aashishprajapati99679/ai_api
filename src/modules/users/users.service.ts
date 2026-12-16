@@ -15,6 +15,7 @@ import { REDIS_CLIENT } from '../../redis/redis.config.js';
 import { RedisSmsService } from '../../redis/redis_sms.service.js';
 import { UserRigestration } from './entities/user.register.entities.js';
 import type { UserRegistationDto, VerifyOtpDto } from './userdto/user.registation.dto.js';
+import type { UserLoginDto } from './userdto/UserLoginDto.js';
 
 const OTP_TTL = 600;
 const RESEND_AFTER = 60;
@@ -159,6 +160,20 @@ export class UsersService {
     }
   }
 
+  async userLogin(userLoginDto : UserLoginDto){
+    try {
+        const { email , password } = userLoginDto;
+        await this.assertRegistered(email);
+
+        
+    } catch (error) {
+        
+    }
+
+
+
+  }
+
   private async assertNotRegistered(email: string, phoneNumber: string) {
     const existing: Array<{ email: string; phoneNumber: string }> = await this.dataSource.query(
       `SELECT email, "phoneNumber" FROM "user" WHERE email = $1 OR "phoneNumber" = $2`,
@@ -170,5 +185,17 @@ export class UsersService {
     if (existing.some((user) => user.phoneNumber === phoneNumber)) {
       throw new ConflictException('Phone number already registered');
     }
+  }
+
+
+  private async assertRegistered(email: string) {
+      const existing: Array<{ email: string;}> = await this.dataSource.query(
+        `SELECT email FROM "user" WHERE email = $1`,
+        [email],
+      );
+      if (existing.length < 0) {
+        throw new ConflictException('Invalid Username or Password!');
+      }
+      
   }
 }
