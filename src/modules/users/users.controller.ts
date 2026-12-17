@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UserRegistationDto, VerifyOtpDto } from './userdto/user.registation.dto.js';
+import { ForgotPasswordDto, ResetPasswordDto, VerifyResetOtpDto } from './userdto/password-reset.dto.js';
 import { UserLoginDto } from './userdto/UserLoginDto.js';
 import { UsersService } from './users.service.js';
 
@@ -41,5 +42,26 @@ export class UsersController {
   @HttpCode(200)
   login(@Body() dto: UserLoginDto) {
     return this.userService.userLogin(dto);
+  }
+
+  @Public()
+  @Post('forgot-password')
+  @HttpCode(200)
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.userService.forgotPassword(dto);
+  }
+
+  @Public()
+  @Post('verify-reset-otp')
+  @HttpCode(200)
+  verifyResetOtp(@Body() dto: VerifyResetOtpDto) {
+    return this.userService.verifyResetOtp(dto);
+  }
+
+  @Public()
+  @Post('reset-password')
+  @HttpCode(200)
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.userService.resetPassword(dto);
   }
 }

@@ -57,12 +57,35 @@ const toArray = ({ value }: TransformFnParams) => {
     return [text];
 };
 
+// the register form in ai_web offers the same list
+export const JOB_ROLES = [
+    'Frontend Developer',
+    'Backend Developer',
+    'Full Stack Developer',
+    'Angular Developer',
+    'React Developer',
+    'Node.js Developer',
+    'Java Developer',
+    'Python Developer',
+    '.NET Developer',
+    'PHP Developer',
+    'Mobile App Developer',
+    'DevOps Engineer',
+    'AI/ML Developer',
+    'QA / Test Engineer',
+];
+
 export class UserRegistationDto {
 
     // 1. Application Information
 
+    @IsIn(JOB_ROLES)
+    jobRole: string;
+
+    @Transform(toText)
+    @IsOptional()
     @IsUUID()
-    jobId: string;
+    jobId?: string;
 
 
     // 2. Personal Information

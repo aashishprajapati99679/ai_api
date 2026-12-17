@@ -57,6 +57,9 @@ describe('global token verification', () => {
             registerUser: () => ({}),
             verifyRegistration: () => ({}),
             userLogin: () => ({}),
+            forgotPassword: () => ({}),
+            verifyResetOtp: () => ({}),
+            resetPassword: () => ({}),
           },
         },
       ],
@@ -73,7 +76,14 @@ describe('global token verification', () => {
     return bearer ? call.set('Authorization', `Bearer ${bearer}`) : call;
   };
 
-  it.each(['/auth/register', '/auth/register/verify', '/auth/login'])('%s is public', async (path) => {
+  it.each([
+    '/auth/register',
+    '/auth/register/verify',
+    '/auth/login',
+    '/auth/forgot-password',
+    '/auth/verify-reset-otp',
+    '/auth/reset-password',
+  ])('%s is public', async (path) => {
     const response = await request(app.getHttpServer()).post(path);
     expect(response.status).not.toBe(401);
   });

@@ -11,20 +11,21 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcrypt';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Redis } from 'ioredis';
 import { DataSource } from 'typeorm';
 import { CloudinaryService } from '../../cloudinary/cloudinary.service.js';
 import { REDIS_CLIENT } from '../../redis/redis.config.js';
 import { RedisSmsService } from '../../redis/redis_sms.service.js';
 import { UserRigestration } from './entities/user.register.entities.js';
+import type { ForgotPasswordDto, ResetPasswordDto, VerifyResetOtpDto } from './userdto/password-reset.dto.js';
 import type { UserRegistationDto, VerifyOtpDto } from './userdto/user.registation.dto.js';
 import type { UserLoginDto } from './userdto/UserLoginDto.js';
 
 const OTP_TTL = 600;
 const RESEND_AFTER = 60;
 const MAX_ATTEMPTS = 5;
-const ACCESS_TOKEN_TTL = 15 * 60;
+const ACCESS_TOKEN_TTL = 30 * 60;
 const REFRESH_TOKEN_TTL = 7 * 24 * 60 * 60;
 const DUMMY_HASH = bcrypt.hashSync('no-such-user', 10);
 
@@ -183,6 +184,76 @@ export class UsersService {
         throw new ConflictException('Phone number already registered');
       }
     }
+
+  /** Forgot password, step 1: send an OTP if the email and phone number belong to one account. */
+  async forgotPassword({ email, phoneNumber }: ForgotPasswordDto) {
+    const cooldown = await this.redis.set(`reset:cooldown:${phoneNumber}`, '1', 'EX', RESEND_AFTER, 'NX');
+    if (!cooldown) {
+      throw new HttpException(
+        `Too many requests, please wait ${RESEND_AFTER} seconds`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
+    const user = await this.dataSource
+      .getRepository(UserRigestration)
+      .findOne({ where: { email, phoneNumber }, select: { id: true } });
+
+    if (user) {
+      const otp = this.smsService.generateOtp();
+      const pending = { userId: user.id, otpHash: this.smsService.hashOtp(`reset:${email}`, otp) };
+      await this.redis.set(`reset:otp:${email}`, JSON.stringify(pending), 'EX', OTP_TTL);
+      // not awaited, so response time doesn't reveal whether the account exists; failures are logged
+      void this.smsService.sendOtp(phoneNumber, otp);
+    }
+
+    // same answer either way
+    return { success: true, message: 'If the details match an account, an OTP has been sent' };
+  }
+
+  /** Step 2: exchange the OTP for a short-lived, single-use reset token. */
+  async verifyResetOtp({ email, otp }: VerifyResetOtpDto) {
+    const otpKey = `reset:otp:${email}`;
+    // not cleared by a resend, so asking for new OTPs doesn't buy more guesses
+    const attemptsKey = `reset:attempts:${email}`;
+
+    const attempts = await this.redis.incr(attemptsKey);
+    if (attempts === 1) {
+      await this.redis.expire(attemptsKey, OTP_TTL);
+    }
+    if (attempts > MAX_ATTEMPTS) {
+      throw new HttpException('Too many wrong attempts. Try again later.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    const stored = await this.redis.get(otpKey);
+    const pending = stored ? (JSON.parse(stored) as { userId: number; otpHash: string }) : null;
+    if (!pending || !this.smsService.isOtpValid(`reset:${email}`, otp, pending.otpHash)) {
+      throw new BadRequestException('Invalid or expired OTP');
+    }
+    if (!(await this.redis.del(otpKey))) {
+      throw new BadRequestException('OTP already used');
+    }
+    await this.redis.del(attemptsKey);
+
+    const resetToken = randomBytes(32).toString('hex');
+    await this.redis.set(`reset:token:${hashToken(resetToken)}`, String(pending.userId), 'EX', OTP_TTL);
+    return { success: true, message: 'OTP verified', resetToken };
+  }
+
+  /** Step 3: set the new password and sign the user out everywhere. */
+  async resetPassword({ resetToken, newPassword }: ResetPasswordDto) {
+    const userId = await this.redis.getdel(`reset:token:${hashToken(resetToken)}`);
+    if (!userId) {
+      throw new BadRequestException('Reset session expired. Please request a new OTP.');
+    }
+
+    await this.dataSource.getRepository(UserRigestration).update(Number(userId), {
+      password: await bcrypt.hash(newPassword, 10),
+      accessTokenHash: null,
+      refreshTokenHash: null,
+    });
+    return { success: true, message: 'Password updated. Please sign in.' };
+  }
 
   async userLogin({ email, password }: UserLoginDto) {
     const repository = this.dataSource.getRepository(UserRigestration);

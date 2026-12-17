@@ -11,8 +11,12 @@ export class UserRigestration {
     @PrimaryGeneratedColumn()
     id: number;
 
-    @Column({ type: 'uuid' })
-    jobId: string;
+    @Column({ type: 'uuid', nullable: true })
+    jobId?: string;
+
+    // nullable for users registered before this column existed
+    @Column({ type: 'varchar', length: 50, nullable: true })
+    jobRole?: string;
 
     @Column({ type: 'varchar', length: 50 })
     firstName: string;
@@ -150,10 +154,10 @@ export class UserRigestration {
     privacyPolicyAccepted: boolean;
 
     @Column({ type: 'varchar', length: 64, nullable: true, select: false })
-    accessTokenHash?: string;
+    accessTokenHash?: string | null;
 
     @Column({ type: 'varchar', length: 64, nullable: true, select: false })
-    refreshTokenHash?: string;
+    refreshTokenHash?: string | null;
 
     @CreateDateColumn({ type: 'timestamp' })
     createdAt: Date;
