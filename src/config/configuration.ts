@@ -17,6 +17,11 @@ export default () => ({
         url: process.env.CLOUDINARY_URL,
     },
 
+    jwt: {
+        accessSecret: process.env.JWT_SECRET,
+        refreshSecret: process.env.RESET_JWT_SECRET,
+    },
+
     otp: {
         secret: process.env.OTP_SECRET,
     },

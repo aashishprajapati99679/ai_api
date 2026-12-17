@@ -149,6 +149,12 @@ export class UserRigestration {
     @Column({ type: 'boolean' })
     privacyPolicyAccepted: boolean;
 
+    @Column({ type: 'varchar', length: 64, nullable: true, select: false })
+    accessTokenHash?: string;
+
+    @Column({ type: 'varchar', length: 64, nullable: true, select: false })
+    refreshTokenHash?: string;
+
     @CreateDateColumn({ type: 'timestamp' })
     createdAt: Date;
 }

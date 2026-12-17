@@ -6,8 +6,12 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcrypt';
+import { createHash } from 'node:crypto';
 import { Redis } from 'ioredis';
 import { DataSource } from 'typeorm';
 import { CloudinaryService } from '../../cloudinary/cloudinary.service.js';
@@ -20,6 +24,11 @@ import type { UserLoginDto } from './userdto/UserLoginDto.js';
 const OTP_TTL = 600;
 const RESEND_AFTER = 60;
 const MAX_ATTEMPTS = 5;
+const ACCESS_TOKEN_TTL = 15 * 60;
+const REFRESH_TOKEN_TTL = 7 * 24 * 60 * 60;
+const DUMMY_HASH = bcrypt.hashSync('no-such-user', 10);
+
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 // what waits in Redis until the OTP is verified
 type PendingUser = Omit<UserRegistationDto, 'interviewAvailability'> & {
@@ -35,6 +44,8 @@ export class UsersService {
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly smsService: RedisSmsService,
     private readonly cloudinary: CloudinaryService,
+    private readonly jwtService: JwtService,
+    private readonly config: ConfigService,
   ) {}
 
   /** Step 1: validate, upload the resume, hold the data in Redis and send the OTP. */
@@ -159,43 +170,65 @@ export class UsersService {
       throw error;
     }
   }
-
-  async userLogin(userLoginDto : UserLoginDto){
-    try {
-        const { email , password } = userLoginDto;
-        await this.assertRegistered(email);
-
-        
-    } catch (error) {
-        
-    }
-
-
-
-  }
-
-  private async assertNotRegistered(email: string, phoneNumber: string) {
-    const existing: Array<{ email: string; phoneNumber: string }> = await this.dataSource.query(
-      `SELECT email, "phoneNumber" FROM "user" WHERE email = $1 OR "phoneNumber" = $2`,
-      [email, phoneNumber],
-    );
-    if (existing.some((user) => user.email === email)) {
-      throw new ConflictException('Email already registered');
-    }
-    if (existing.some((user) => user.phoneNumber === phoneNumber)) {
-      throw new ConflictException('Phone number already registered');
-    }
-  }
-
-
-  private async assertRegistered(email: string) {
-      const existing: Array<{ email: string;}> = await this.dataSource.query(
-        `SELECT email FROM "user" WHERE email = $1`,
-        [email],
+  
+    private async assertNotRegistered(email: string, phoneNumber: string) {
+      const existing: Array<{ email: string; phoneNumber: string }> = await this.dataSource.query(
+        `SELECT email, "phoneNumber" FROM "user" WHERE email = $1 OR "phoneNumber" = $2`,
+        [email, phoneNumber],
       );
-      if (existing.length < 0) {
-        throw new ConflictException('Invalid Username or Password!');
+      if (existing.some((user) => user.email === email)) {
+        throw new ConflictException('Email already registered');
       }
-      
+      if (existing.some((user) => user.phoneNumber === phoneNumber)) {
+        throw new ConflictException('Phone number already registered');
+      }
+    }
+
+  async userLogin({ email, password }: UserLoginDto) {
+    const repository = this.dataSource.getRepository(UserRigestration);
+    const user = await repository.findOne({
+      where: { email },
+      // password is select: false, so it has to be asked for
+      select: { id: true, firstName: true, lastName: true, email: true, role: true, password: true },
+    });
+
+    // compare even for an unknown email, so response time doesn't reveal who is registered
+    const passwordMatches = await bcrypt.compare(password, user?.password ?? DUMMY_HASH);
+    if (!user || !passwordMatches) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    const payload = { sub: user.id, email: user.email, role: user.role };
+    const accessToken = await this.jwtService.signAsync(payload, {
+      secret: this.config.getOrThrow<string>('jwt.accessSecret'),
+      expiresIn: ACCESS_TOKEN_TTL,
+    });
+    const refreshToken = await this.jwtService.signAsync(
+      { sub: user.id },
+      {
+        secret: this.config.getOrThrow<string>('jwt.refreshSecret'),
+        expiresIn: REFRESH_TOKEN_TTL,
+      },
+    );
+
+    // only hashes are stored: a leaked database doesn't hand out usable tokens
+    await repository.update(user.id, {
+      accessTokenHash: hashToken(accessToken),
+      refreshTokenHash: hashToken(refreshToken),
+    });
+
+    return {
+      success: true,
+      message: 'Login successful',
+      accessToken,
+      refreshToken,
+      expiresIn: ACCESS_TOKEN_TTL,
+      user: {
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+      },
+    };
   }
 }

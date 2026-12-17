@@ -1,3 +1,4 @@
+import { AuthenticationModule } from '@nestjs/authentication';
 import { Module } from '@nestjs/common';
 import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
@@ -27,6 +28,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       serviceId: 'ai_api',
     }),
     RedisModule,
+    AuthenticationModule.forRoot({}), // global guard: every route needs a token unless @Public()
     AuthModule,
     UsersModule,
   ],
