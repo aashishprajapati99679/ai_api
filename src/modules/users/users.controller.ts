@@ -1,4 +1,4 @@
-import { Public } from '@nestjs/authentication';
+import { CurrentUser, Public } from '@nestjs/authentication';
 import {
   Body,
   Controller,
@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UserRegistationDto, VerifyOtpDto } from './userdto/user.registation.dto.js';
-import { ForgotPasswordDto, ResetPasswordDto, VerifyResetOtpDto } from './userdto/password-reset.dto.js';
+import { ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, VerifyResetOtpDto } from './userdto/password-reset.dto.js';
 import { UserLoginDto } from './userdto/UserLoginDto.js';
 import { UsersService } from './users.service.js';
 
@@ -63,5 +63,18 @@ export class UsersController {
   @HttpCode(200)
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.userService.resetPassword(dto);
+  }
+
+  // no @Public(): these need a valid access token
+  @Post('change-password')
+  @HttpCode(200)
+  changePassword(@CurrentUser('id') userId: number, @Body() dto: ChangePasswordDto) {
+    return this.userService.changePassword(userId, dto);
+  }
+
+  @Post('logout')
+  @HttpCode(200)
+  logout(@CurrentUser('id') userId: number) {
+    return this.userService.logout(userId);
   }
 }

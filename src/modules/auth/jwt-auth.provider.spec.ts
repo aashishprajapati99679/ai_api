@@ -60,6 +60,8 @@ describe('global token verification', () => {
             forgotPassword: () => ({}),
             verifyResetOtp: () => ({}),
             resetPassword: () => ({}),
+            changePassword: () => ({}),
+            logout: () => ({}),
           },
         },
       ],
@@ -86,6 +88,11 @@ describe('global token verification', () => {
   ])('%s is public', async (path) => {
     const response = await request(app.getHttpServer()).post(path);
     expect(response.status).not.toBe(401);
+  });
+
+  it.each(['/auth/change-password', '/auth/logout'])('%s needs a token', async (path) => {
+    await request(app.getHttpServer()).post(path).expect(401);
+    await request(app.getHttpServer()).post(path).set('Authorization', 'Bearer forged').expect(401);
   });
 
   it('rejects a missing or forged token', async () => {

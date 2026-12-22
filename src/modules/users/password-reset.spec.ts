@@ -1,3 +1,4 @@
+import bcrypt from 'bcrypt';
 import { UsersService } from './users.service.js';
 
 function setup(user: { id: number } | null) {
@@ -68,5 +69,41 @@ describe('password reset', () => {
       await expect(service.verifyResetOtp({ email: account.email, otp: '000000' })).rejects.toThrow('Invalid');
     }
     await expect(service.verifyResetOtp({ email: account.email, otp: '123456' })).rejects.toThrow('Too many');
+  });
+});
+
+describe('change password', () => {
+  const hash = bcrypt.hashSync('old-password', 4);
+
+  it('needs the current password, then signs the user out', async () => {
+    const { service, update } = setup({ id: 7, password: hash } as never);
+    await expect(
+      service.changePassword(7, { currentPassword: 'wrong-password', newPassword: 'new-password' }),
+    ).rejects.toThrow('incorrect');
+    await expect(
+      service.changePassword(7, { currentPassword: 'old-password', newPassword: 'old-password' }),
+    ).rejects.toThrow('different');
+    expect(update).not.toHaveBeenCalled();
+
+    await service.changePassword(7, { currentPassword: 'old-password', newPassword: 'new-password' });
+    expect(update).toHaveBeenCalledWith(7, expect.objectContaining({ accessTokenHash: null, refreshTokenHash: null }));
+  });
+
+  it('stops guessing after five wrong attempts', async () => {
+    const { service } = setup({ id: 7, password: hash } as never);
+    for (let i = 0; i < 5; i++) {
+      await expect(
+        service.changePassword(7, { currentPassword: 'wrong-password', newPassword: 'new-password' }),
+      ).rejects.toThrow('incorrect');
+    }
+    await expect(
+      service.changePassword(7, { currentPassword: 'old-password', newPassword: 'new-password' }),
+    ).rejects.toThrow('Too many');
+  });
+
+  it('logout forgets the saved tokens', async () => {
+    const { service, update } = setup({ id: 7 });
+    await service.logout(7);
+    expect(update).toHaveBeenCalledWith(7, { accessTokenHash: null, refreshTokenHash: null });
   });
 });

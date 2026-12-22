@@ -35,3 +35,15 @@ export class ResetPasswordDto {
   @MaxLength(20)
   newPassword: string;
 }
+
+export class ChangePasswordDto {
+  @IsString()
+  @MaxLength(72)
+  currentPassword: string;
+
+  // same limits as registration
+  @IsString()
+  @MinLength(8)
+  @MaxLength(20)
+  newPassword: string;
+}

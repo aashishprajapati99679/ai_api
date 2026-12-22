@@ -18,7 +18,7 @@ import { CloudinaryService } from '../../cloudinary/cloudinary.service.js';
 import { REDIS_CLIENT } from '../../redis/redis.config.js';
 import { RedisSmsService } from '../../redis/redis_sms.service.js';
 import { UserRigestration } from './entities/user.register.entities.js';
-import type { ForgotPasswordDto, ResetPasswordDto, VerifyResetOtpDto } from './userdto/password-reset.dto.js';
+import type { ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, VerifyResetOtpDto } from './userdto/password-reset.dto.js';
 import type { UserRegistationDto, VerifyOtpDto } from './userdto/user.registation.dto.js';
 import type { UserLoginDto } from './userdto/UserLoginDto.js';
 
@@ -253,6 +253,45 @@ export class UsersService {
       refreshTokenHash: null,
     });
     return { success: true, message: 'Password updated. Please sign in.' };
+  }
+
+  /** Signed-in user changes their own password; every token issued so far stops working. */
+  async changePassword(userId: number, { currentPassword, newPassword }: ChangePasswordDto) {
+    // a stolen access token must not be usable to guess the current password
+    const attemptsKey = `password:change:attempts:${userId}`;
+    const attempts = await this.redis.incr(attemptsKey);
+    if (attempts === 1) {
+      await this.redis.expire(attemptsKey, OTP_TTL);
+    }
+    if (attempts > MAX_ATTEMPTS) {
+      throw new HttpException('Too many attempts. Try again later.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    const repository = this.dataSource.getRepository(UserRigestration);
+    const user = await repository.findOne({ where: { id: userId }, select: { id: true, password: true } });
+    // 400, not 401: the browser treats a 401 as an expired session and signs the user out
+    if (!user || !(await bcrypt.compare(currentPassword, user.password))) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+    if (currentPassword === newPassword) {
+      throw new BadRequestException('New password must be different from the current one');
+    }
+
+    await repository.update(userId, {
+      password: await bcrypt.hash(newPassword, 10),
+      accessTokenHash: null,
+      refreshTokenHash: null,
+    });
+    await this.redis.del(attemptsKey);
+    return { success: true, message: 'Password changed. Please sign in again.' };
+  }
+
+  /** Forgets the saved tokens, so the current access token stops working at once. */
+  async logout(userId: number) {
+    await this.dataSource
+      .getRepository(UserRigestration)
+      .update(userId, { accessTokenHash: null, refreshTokenHash: null });
+    return { success: true, message: 'Logged out' };
   }
 
   async userLogin({ email, password }: UserLoginDto) {
