@@ -2,6 +2,7 @@ import { CurrentUser, Public } from '@nestjs/authentication';
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   Post,
   UploadedFile,
@@ -77,4 +78,8 @@ export class UsersController {
   logout(@CurrentUser('id') userId: number) {
     return this.userService.logout(userId);
   }
+
+  @Get('user-role-by')
+  @HttpCode(200)
+  getUserByRole()
 }

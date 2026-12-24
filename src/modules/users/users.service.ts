@@ -341,4 +341,29 @@ export class UsersService {
       },
     };
   }
+
+  /** Lists every user who has the given role, newest first. Never returns passwords or token hashes. */
+  async getUsersByRole(role: string) {
+    const users = await this.dataSource.getRepository(UserRigestration).find({
+      where: { role },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        phoneNumber: true,
+        role: true,
+        jobRole: true,
+        currentLocation: true,
+        totalExperience: true,
+        createdAt: true,
+      },
+      order: { createdAt: 'DESC' },
+    });
+    return { success: true, role, count: users.length, users };
+  }
+
+  
+  
+
 }
