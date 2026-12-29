@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -20,6 +21,7 @@ import { RedisSmsService } from '../../redis/redis_sms.service.js';
 import { UserRigestration } from './entities/user.register.entities.js';
 import type { ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, VerifyResetOtpDto } from './userdto/password-reset.dto.js';
 import type { UserRegistationDto, VerifyOtpDto } from './userdto/user.registation.dto.js';
+import type { UpdateUserDto } from './userdto/update-user.dto.js';
 import type { UserLoginDto } from './userdto/UserLoginDto.js';
 
 const OTP_TTL = 600;
@@ -28,6 +30,18 @@ const MAX_ATTEMPTS = 5;
 const ACCESS_TOKEN_TTL = 30 * 60;
 const REFRESH_TOKEN_TTL = 7 * 24 * 60 * 60;
 const DUMMY_HASH = bcrypt.hashSync('no-such-user', 10);
+
+// the only columns updateUserById may write: names go into the SQL text, values never do
+const EDITABLE_COLUMNS = [
+  'role', 'jobRole', 'jobId', 'firstName', 'lastName', 'email', 'phoneNumber', 'dateOfBirth', 'gender',
+  'currentLocation', 'profilePhoto', 'currentJobTitle', 'currentCompany', 'totalExperience', 'employmentStatus',
+  'expectedSalary', 'noticePeriod', 'linkedInUrl', 'githubUrl', 'portfolioUrl', 'highestQualification',
+  'collegeName', 'degree', 'specialization', 'graduationYear', 'percentage', 'cgpa', 'technicalSkills',
+  'programmingLanguages', 'frameworksAndTechnologies', 'softSkills', 'workExperienceDescription',
+  'projectsDescription', 'certifications', 'coverLetterUrl', 'certificateUrls', 'experienceLetterUrl',
+  'reasonForJoining', 'suitabilityDescription', 'willingToRelocate', 'willingToWorkRemotely',
+  'interviewAvailability', 'referralSource', 'informationAccurate', 'privacyPolicyAccepted',
+] as const;
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -344,41 +358,75 @@ export class UsersService {
 
   /** Lists every user who has the given role, newest first. Never returns passwords or token hashes. */
   async getUsersByRole(role: string) {
-    const users = await this.dataSource.getRepository(UserRigestration).find({
-      where: { role },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        phoneNumber: true,
-        role: true,
-        jobRole: true,
-        currentLocation: true,
-        totalExperience: true,
-        createdAt: true,
-      },
-      order: { createdAt: 'DESC' },
-    });
+    const users = await this.dataSource.query(
+      `SELECT id, "firstName", "lastName", email, "phoneNumber", role, "jobRole",
+              "currentLocation", "totalExperience", "createdAt"
+         FROM "user"
+        WHERE role = $1
+        ORDER BY "createdAt" DESC`,
+      [role],
+    );
     return { success: true, role, count: users.length, users };
   }
-  
-  async getUserById(id : string){
-    if(!id){
-      throw new Error("User Not Found ID issue")
+
+  /** One user's details. Columns are listed so the password and token hashes are never read. */
+  async getUserById(id: number) {
+    // dateOfBirth as text: a JS Date would move it to the previous day east of UTC
+    const columns = EDITABLE_COLUMNS.map((name) =>
+      name === 'dateOfBirth' ? `"${name}"::text AS "${name}"` : `"${name}"`,
+    ).join(', ');
+    const [user] = await this.dataSource.query(
+      `SELECT id, "createdAt", ${columns} FROM "user" WHERE id = $1`,
+      [id],
+    );
+    if (!user) {
+      throw new NotFoundException('User not found');
     }
-    const user = this.dataSource.query(`SELECT * FROM "user" WHERE ID = $1` , [id]);
-    if(!user){
-      throw new Error("User Not Found");
-    }
-    return {
-      success : true,
-      user : user
-    }
+    return { success: true, user };
   }
 
-  
+  /** Permanently removes a user and their stored resume. */
+  async deleteUserById(id: number, adminId: number) {
+    if (id === adminId) {
+      throw new BadRequestException('You cannot delete your own account');
+    }
+    // for DELETE and UPDATE, TypeORM answers [rows, affectedCount]
+    const [rows] = await this.dataSource.query(
+      `DELETE FROM "user" WHERE id = $1 RETURNING "resumePublicId"`,
+      [id],
+    );
+    if (!rows.length) {
+      throw new NotFoundException('User not found');
+    }
+    await this.cloudinary.deletePdf(rows[0].resumePublicId);
+    return { success: true, message: 'User deleted successfully' };
+  }
 
+  async updateUserById(id: number, changes: UpdateUserDto, adminId: number) {
+    if (id === adminId && changes.role !== undefined && changes.role !== 'admin') {
+      throw new BadRequestException('You cannot remove your own admin role');
+    }
+    const columns = EDITABLE_COLUMNS.filter((name) => changes[name] !== undefined);
+    if (!columns.length) {
+      throw new BadRequestException('Nothing to update');
+    }
+    const assignments = columns.map((name, index) => `"${name}" = $${index + 1}`).join(', ');
 
-
+    try {
+      const [, affected] = await this.dataSource.query(
+        `UPDATE "user" SET ${assignments} WHERE id = $${columns.length + 1}`,
+        [...columns.map((name) => changes[name]), id],
+      );
+      if (!affected) {
+        throw new NotFoundException('User not found');
+      }
+    } catch (error) {
+      // 23505 = Postgres unique violation
+      if ((error as { driverError?: { code?: string } }).driverError?.code === '23505') {
+        throw new ConflictException('Email or phone number already registered');
+      }
+      throw error;
+    }
+    return { success: true, message: 'User updated successfully' };
+  }
 }

@@ -2,8 +2,13 @@ import { CurrentUser, Public } from '@nestjs/authentication';
 import {
   Body,
   Controller,
+  Delete,
+  ForbiddenException,
   Get,
   HttpCode,
+  Param,
+  ParseIntPipe,
+  Patch,
   Post,
   UploadedFile,
   UseInterceptors,
@@ -12,10 +17,17 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { UserRegistationDto, VerifyOtpDto } from './userdto/user.registation.dto.js';
 import { ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, VerifyResetOtpDto } from './userdto/password-reset.dto.js';
 import { GetUsersDto } from './userdto/get-users.dto.js';
+import { UpdateUserDto } from './userdto/update-user.dto.js';
 import { UserLoginDto } from './userdto/UserLoginDto.js';
 import { UsersService } from './users.service.js';
 
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+
+function assertAdmin(role: string) {
+  if (role !== 'admin') {
+    throw new ForbiddenException('Only an admin can do this');
+  }
+}
 
 @Controller('auth')
 export class UsersController {
@@ -86,4 +98,30 @@ export class UsersController {
     return this.userService.getUsersByRole(role);
   }
 
+  @Get('users/:id')
+  getUserById(@CurrentUser('role') role: string, @Param('id', ParseIntPipe) id: number) {
+    assertAdmin(role);
+    return this.userService.getUserById(id);
+  }
+
+  @Patch('users/:id')
+  updateUserById(
+    @CurrentUser('role') role: string,
+    @CurrentUser('id') adminId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateUserDto,
+  ) {
+    assertAdmin(role);
+    return this.userService.updateUserById(id, dto, adminId);
+  }
+
+  @Delete('users/:id')
+  deleteUserById(
+    @CurrentUser('role') role: string,
+    @CurrentUser('id') adminId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    assertAdmin(role);
+    return this.userService.deleteUserById(id, adminId);
+  }
 }
