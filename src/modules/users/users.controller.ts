@@ -11,6 +11,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UserRegistationDto, VerifyOtpDto } from './userdto/user.registation.dto.js';
 import { ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, VerifyResetOtpDto } from './userdto/password-reset.dto.js';
+import { GetUsersDto } from './userdto/get-users.dto.js';
 import { UserLoginDto } from './userdto/UserLoginDto.js';
 import { UsersService } from './users.service.js';
 
@@ -79,7 +80,10 @@ export class UsersController {
     return this.userService.logout(userId);
   }
 
-  @Get('user-role-by')
+  @Post('get-users')
   @HttpCode(200)
-  getUserByRole()
+  getUserByRole(@Body() { role }: GetUsersDto) {
+    return this.userService.getUsersByRole(role);
+  }
+
 }

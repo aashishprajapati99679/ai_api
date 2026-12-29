@@ -362,8 +362,23 @@ export class UsersService {
     });
     return { success: true, role, count: users.length, users };
   }
+  
+  async getUserById(id : string){
+    if(!id){
+      throw new Error("User Not Found ID issue")
+    }
+    const user = this.dataSource.query(`SELECT * FROM "user" WHERE ID = $1` , [id]);
+    if(!user){
+      throw new Error("User Not Found");
+    }
+    return {
+      success : true,
+      user : user
+    }
+  }
 
   
-  
+
+
 
 }
