@@ -36,6 +36,10 @@ export class UserRigestration {
     @Column({ type: 'varchar', length: 20, default: 'user' })
     role: string;
 
+    // id of the row in the "userType" table; empty until an Admin assigns one
+    @Column({ type: 'text', nullable: true })
+    userTypeId?: string | null;
+
     @Column({ type: 'date', nullable: true })
     dateOfBirth?: string;
 

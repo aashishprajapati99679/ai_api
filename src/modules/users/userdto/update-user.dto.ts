@@ -12,7 +12,7 @@ const toEmail = ({ value }: TransformFnParams) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
 export class UpdateUserDto {
-  @ValidateIf(sent) @IsIn(['user', 'admin']) role?: string;
+  @ValidateIf(sent) @IsIn(['user', 'interviewer', 'admin']) role?: string;
   @IsOptional() @IsIn(JOB_ROLES) jobRole?: string | null;
   @IsOptional() @IsUUID() jobId?: string | null;
 

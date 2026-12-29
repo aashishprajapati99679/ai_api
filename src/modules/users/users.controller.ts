@@ -3,7 +3,6 @@ import {
   Body,
   Controller,
   Delete,
-  ForbiddenException,
   Get,
   HttpCode,
   Param,
@@ -20,18 +19,17 @@ import { GetUsersDto } from './userdto/get-users.dto.js';
 import { UpdateUserDto } from './userdto/update-user.dto.js';
 import { UserLoginDto } from './userdto/UserLoginDto.js';
 import { UsersService } from './users.service.js';
+import { assertAdmin } from '../permissions/assert-admin.js';
+import { PermissionsService } from '../permissions/permissions.service.js';
 
 const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 
-function assertAdmin(role: string) {
-  if (role !== 'admin') {
-    throw new ForbiddenException('Only an admin can do this');
-  }
-}
-
 @Controller('auth')
 export class UsersController {
-  constructor(private readonly userService: UsersService) {}
+  constructor(
+    private readonly userService: UsersService,
+    private readonly permissions: PermissionsService,
+  ) {}
 
   // multipart/form-data: the UserRegistationDto fields plus resume (PDF)
   @Public()
@@ -94,7 +92,8 @@ export class UsersController {
 
   @Post('get-users')
   @HttpCode(200)
-  getUserByRole(@Body() { role }: GetUsersDto) {
+  async getUserByRole(@CurrentUser('userTypeId') userTypeId: string, @Body() { role }: GetUsersDto) {
+    await this.permissions.assertRoute(userTypeId, '/system-admin/user-management');
     return this.userService.getUsersByRole(role);
   }
 

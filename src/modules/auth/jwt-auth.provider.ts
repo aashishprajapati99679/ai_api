@@ -8,12 +8,14 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { DataSource } from 'typeorm';
+import { roleNameOf, userTypeIdOf } from '../permissions/user-types.js';
 import { UserRigestration } from '../users/entities/user.register.entities.js';
 
 export interface AuthUser {
   id: number;
   email: string;
   role: string;
+  userTypeId: string;
 }
 
 declare module '@nestjs/authentication' {
@@ -52,7 +54,7 @@ export class JwtAuth extends AuthenticationProvider<AuthUser> {
 
     const user = await this.dataSource.getRepository(UserRigestration).findOne({
       where: { id: sub },
-      select: { id: true, email: true, role: true, accessTokenHash: true },
+      select: { id: true, email: true, role: true, userTypeId: true, accessTokenHash: true },
     });
 
     // the token must be the one saved at the latest login
@@ -64,7 +66,9 @@ export class JwtAuth extends AuthenticationProvider<AuthUser> {
       throw new AuthenticationError('Invalid or expired token');
     }
 
-    return { user: { id: user.id, email: user.email, role: user.role } };
+    // the role comes from the userType id
+    const userTypeId = userTypeIdOf(user);
+    return { user: { id: user.id, email: user.email, role: roleNameOf(userTypeId), userTypeId } };
   }
 
   challenge() {

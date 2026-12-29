@@ -11,6 +11,7 @@ import { AppService } from '../../app.service.js';
 import { UsersController } from '../users/users.controller.js';
 import { UsersService } from '../users/users.service.js';
 import { AuthModule } from './auth.module.js';
+import { PermissionsService } from '../permissions/permissions.service.js';
 import { Global, Module } from '@nestjs/common';
 
 const secret = 'test-access-secret';
@@ -51,6 +52,7 @@ describe('global token verification', () => {
       controllers: [AppController, UsersController],
       providers: [
         AppService,
+        { provide: PermissionsService, useValue: {} },
         {
           provide: UsersService,
           useValue: {

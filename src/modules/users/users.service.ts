@@ -18,6 +18,7 @@ import { DataSource } from 'typeorm';
 import { CloudinaryService } from '../../cloudinary/cloudinary.service.js';
 import { REDIS_CLIENT } from '../../redis/redis.config.js';
 import { RedisSmsService } from '../../redis/redis_sms.service.js';
+import { USER_TYPE_IDS, type RoleName } from '../permissions/user-types.js';
 import { UserRigestration } from './entities/user.register.entities.js';
 import type { ChangePasswordDto, ForgotPasswordDto, ResetPasswordDto, VerifyResetOtpDto } from './userdto/password-reset.dto.js';
 import type { UserRegistationDto, VerifyOtpDto } from './userdto/user.registation.dto.js';
@@ -410,12 +411,18 @@ export class UsersService {
     if (!columns.length) {
       throw new BadRequestException('Nothing to update');
     }
-    const assignments = columns.map((name, index) => `"${name}" = $${index + 1}`).join(', ');
+    const names: string[] = [...columns];
+    const values: unknown[] = columns.map((name) => changes[name]);
+    if (changes.role !== undefined) {
+      names.push('userTypeId');
+      values.push(USER_TYPE_IDS[changes.role as RoleName]);
+    }
+    const assignments = names.map((name, index) => `"${name}" = $${index + 1}`).join(', ');
 
     try {
       const [, affected] = await this.dataSource.query(
-        `UPDATE "user" SET ${assignments} WHERE id = $${columns.length + 1}`,
-        [...columns.map((name) => changes[name]), id],
+        `UPDATE "user" SET ${assignments} WHERE id = $${names.length + 1}`,
+        [...values, id],
       );
       if (!affected) {
         throw new NotFoundException('User not found');
@@ -429,4 +436,8 @@ export class UsersService {
     }
     return { success: true, message: 'User updated successfully' };
   }
+
+
+
+  
 }
