@@ -19,7 +19,9 @@ export class PermissionsService {
       return [...ASSIGNABLE_ROUTES.map((route) => route.path), ...ADMIN_ONLY_ROUTES];
     }
     const [type] = await this.dataSource.query(`SELECT "routeLink" FROM "userType" WHERE id = $1`, [userTypeId]);
-    return type ? parseRoutes(type.routeLink) : [];
+    const routes = type ? parseRoutes(type.routeLink) : [];
+    // interviewers always reach their own interviews
+    return userTypeId === USER_TYPE_IDS.interviewer ? [...routes, '/hiring-management/my-interviews'] : routes;
   }
 
   async assertRoute(userTypeId: string, path: string) {

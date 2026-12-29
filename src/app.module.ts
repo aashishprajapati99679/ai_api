@@ -8,6 +8,7 @@ import { ConfigModule } from '@nestjs/config';
 import { pgConfig } from './config/postgress_db.js';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { HiringManagementModule } from './modules/hiringManagement/hiring-management.module.js';
 import { PermissionsModule } from './modules/permissions/permissions.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { RedisModule } from './redis/redis.module.js';
@@ -33,6 +34,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthModule,
     UsersModule,
     PermissionsModule,
+    HiringManagementModule,
   ],
   controllers: [AppController], 
   providers: [AppService],

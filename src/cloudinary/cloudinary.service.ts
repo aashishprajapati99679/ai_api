@@ -40,6 +40,21 @@ export class CloudinaryService {
         });
     }
 
+    /** Profile photos are shown in the app, so they get a normal public URL. */
+    uploadImage(buffer: Buffer): Promise<string> {
+        return new Promise((resolve, reject) => {
+            cloudinary.uploader
+                .upload_stream({ resource_type: 'image', folder: 'profile-photos' }, (error, result) => {
+                    if (error || !result) {
+                        reject(new Error(error?.message ?? 'Cloudinary upload failed'));
+                        return;
+                    }
+                    resolve(result.secure_url);
+                })
+                .end(buffer);
+        });
+    }
+
     /** Temporary link to view a stored resume; the file has no permanent public URL. */
     getPdfUrl(publicId: string, expiresInSeconds = 300): string {
         return cloudinary.utils.private_download_url(publicId, '', {

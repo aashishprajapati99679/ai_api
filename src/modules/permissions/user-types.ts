@@ -15,7 +15,13 @@ export const ASSIGNABLE_ROUTES = [
   { path: '/system-admin/setting', label: 'Settings' },
 ];
 
-export const ADMIN_ONLY_ROUTES = ['/system-admin/role-permission'];
+export const ADMIN_ONLY_ROUTES = [
+  '/system-admin/role-permission',
+  '/hiring-management/job-positions',
+  '/hiring-management/candidates',
+  '/hiring-management/interviewers',
+  '/hiring-management/applications',
+];
 
 /** What a role gets until an Admin saves its routes for the first time. */
 export const DEFAULT_ROUTES = ['/dashboard'];
